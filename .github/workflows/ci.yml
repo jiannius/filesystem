@@ -36,16 +36,20 @@ jobs:
       - name: Run the test suite
         run: vendor/bin/phpunit
 
+      # Boost writes the running PHP version into AGENTS.md ("running on PHP 8.4"), so the
+      # render is only reproducible on one PHP leg: the one the committed files were
+      # rendered with. Keep this in step with the PHP used for `boost:update` locally.
       - name: Check playbook
+        if: matrix.php == '8.4'
         run: vendor/bin/testbench playbook:check
 
       # The render above can differ from what is committed: fail if it does.
       - name: Fail if the playbook render differs from what is committed
+        if: matrix.php == '8.4'
         run: |
           if [ -n "$(git status --porcelain -- boost.json AGENTS.md CLAUDE.md .claude)" ]; then
             git status --porcelain -- boost.json AGENTS.md CLAUDE.md .claude
             git diff -- boost.json AGENTS.md CLAUDE.md .claude
-            composer show -D --format=json | head -c 0; composer show symfony/console laravel/framework | grep -E '^(name|versions)'
             echo '::error::playbook files differ from the render. Run vendor/bin/testbench boost:update and commit the result.'
             exit 1
           fi
