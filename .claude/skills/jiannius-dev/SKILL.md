@@ -147,5 +147,3 @@ When asked to review, check the diff against Jiannius conventions and report fin
 - Follow the repo's own constitution; don't invent conventions that contradict it.
 - The universal rules — production, secrets and customer data, ask when unsure — are in the
   guidelines block of this repo's agent file and apply in addition to the above.
-
-THROWAWAY DRIFT — gate proof, will be reverted.
