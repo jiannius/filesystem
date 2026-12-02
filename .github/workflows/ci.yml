@@ -44,6 +44,8 @@ jobs:
         run: |
           if [ -n "$(git status --porcelain -- boost.json AGENTS.md CLAUDE.md .claude)" ]; then
             git status --porcelain -- boost.json AGENTS.md CLAUDE.md .claude
+            git diff -- boost.json AGENTS.md CLAUDE.md .claude
+            composer show -D --format=json | head -c 0; composer show symfony/console laravel/framework | grep -E '^(name|versions)'
             echo '::error::playbook files differ from the render. Run vendor/bin/testbench boost:update and commit the result.'
             exit 1
           fi
