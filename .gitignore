@@ -14,3 +14,9 @@ npm-debug.log
 yarn-error.log
 /.idea
 /.vscode
+
+# Per-person Claude state only. NOT .claude/skills/, .claude/agents/ or .claude/rules/ — those
+# are committed on purpose, so a teammate who only ever runs `git clone` still gets them.
+/.claude/settings.local.json
+/.claude/worktrees
+/.claude/projects
