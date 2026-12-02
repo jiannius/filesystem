@@ -17,10 +17,12 @@
     },
     "require-dev": {
         "orchestra/testbench": "^11.0",
-        "phpunit/phpunit": "^11.0"
+        "phpunit/phpunit": "^11.0",
+        "jiannius/playbook": "^0.7.2"
     },
     "scripts": {
-        "test": "vendor/bin/phpunit"
+        "test": "vendor/bin/phpunit",
+        "post-update-cmd": "@php vendor/bin/testbench boost:update --ansi"
     },
     "license": "MIT",
     "autoload": {

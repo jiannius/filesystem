@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          # imagick: ImageRouteTest switches Glide to the imagick driver.
+          extensions: fileinfo, gd, imagick, mbstring, pdo_sqlite, sqlite3, zip
+          coverage: none
+
+      # Package CI runs `composer update` with scripts, so the `post-update-cmd`
+      # re-renders playbook's files here before the check below.
+      - name: Install dependencies
+        run: composer update --prefer-dist --no-interaction --no-progress --ansi
+
+      - name: Run the test suite
+        run: vendor/bin/phpunit
+
+      - name: Check playbook
+        run: vendor/bin/testbench playbook:check
+
+      # The render above can differ from what is committed: fail if it does.
+      - name: Fail if the playbook render differs from what is committed
+        run: |
+          if [ -n "$(git status --porcelain -- boost.json AGENTS.md CLAUDE.md .claude)" ]; then
+            git status --porcelain -- boost.json AGENTS.md CLAUDE.md .claude
+            echo '::error::playbook files differ from the render. Run vendor/bin/testbench boost:update and commit the result.'
+            exit 1
+          fi
