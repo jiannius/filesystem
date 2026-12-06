@@ -2,6 +2,12 @@
 
 All notable changes to `jiannius/filesystem`.
 
+## 1.1.1 — 2026-12-06
+
+### Fixed
+
+- A client file name that isn't valid UTF-8 is stored cleaned instead of failing (#6).
+
 ## 1.1.0 — 2026-11-10
 
 ### Changed (behaviour change — read before upgrading)
