@@ -52,6 +52,8 @@ already in context from the guidelines block.
    suite once before you push — is the guidelines block's rule, and this skill does not restate it.
    If the repo has `docs/use-cases/` and your change alters a flow a use case describes, **update
    that use case in the same PR**, or add one for a new flow. Keep its ID; never renumber.
+   In an app, a change that adds a model, a status or a screen also **extends the `DemoSeeder`**
+   (*The DemoSeeder*, below).
 5. Run **`npm run build`** when you add Tailwind classes or JS (hashed assets won't render otherwise).
 6. Commit using **Conventional Commits**.
 7. Open a **`feature → dev` PR** and **link the issue**.
@@ -127,6 +129,23 @@ both run there, so you do not need to remember them. What CI cannot decide for y
 - **A second worktree needs its own `DB_DATABASE`**, or one branch's migrations move the other's
   schema underneath it. It also starts with no `vendor/`, no `node_modules/` and no `.env`.
 
+## The DemoSeeder (apps)
+
+QA, UI review and demos run on made-up data, so every **app** keeps `database/seeders/DemoSeeder.php`.
+A package (Testbench, no app database) has none, and this rule does not apply to it.
+
+- **Made-up data only**, built with factories and Faker, never copied from a real database.
+- **It covers the main screens and states:** each status, an empty and a full list, a long name, more
+  than one organization where the app has them, and a user for each role.
+- **It refuses to run outside local and testing**, as its first line:
+
+  ```php
+  throw_unless(app()->environment(['local', 'testing']), RuntimeException::class, 'DemoSeeder runs only in local or testing.');
+  ```
+
+- **A PR that adds a model, a status or a screen extends it**, so the next QA run sees the new thing.
+  `pr-reviewer` checks for this.
+
 ## Reviewing a PR / code (review mode)
 
 If a `pr-reviewer` agent is available, hand the review to it unless you are `pr-reviewer` — the list below is what it applies.
@@ -137,6 +156,7 @@ When asked to review, check the diff against Jiannius conventions and report fin
 - Follows the repo's own constitution (structure, naming, test rules).
 - Uses **Atom components** rather than bespoke UI where applicable.
 - **Pint-clean**; tests present; CI green on the PR head (read it, don't run the suite); `npm run build` covered if Tailwind/JS changed.
+- In an app, a PR that adds a model, a status or a screen extends the `DemoSeeder` (*The DemoSeeder*, above).
 - A new field, status, type, enum case or column that copies an existing sibling is handled everywhere the sibling is: casts, validation, audits, exports, filters, resources and tests.
 - Agent files current — `playbook:check` passes.
 - Use cases updated when the PR changes a flow described in `docs/use-cases/`.
