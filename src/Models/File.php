@@ -100,12 +100,45 @@ class File extends Model
      */
     protected static function booted() : void
     {
+        static::saving(fn ($file) => $file->ensureValidUtf8Names());
+
         static::deleting(function ($file) {
             if ($file->isSoftDeleting()) return;
 
             $file->preventProductionDelete();
             $file->deleteFromDisk();
         });
+    }
+
+    /**
+     * Make the name and extension valid UTF-8 before they are saved.
+     *
+     * A client can send a file name that is not UTF-8 (crafted requests, or a Livewire upload
+     * whose sidecar could not be written), and MySQL refuses such a string with error 1366.
+     * Every store path ends in a save, so this one hook covers them all. Invalid bytes become
+     * `?`; a name that is empty falls back to `file.<extension>` (or `file`).
+     */
+    protected function ensureValidUtf8Names() : void
+    {
+        foreach (['name', 'extension'] as $key) {
+            if (is_string($value = $this->getAttributeFromArray($key))) {
+                $this->attributes[$key] = static::scrubUtf8($value);
+            }
+        }
+
+        if (($this->attributes['name'] ?? null) === '') {
+            $extension = $this->attributes['extension'] ?? null;
+
+            $this->attributes['name'] = filled($extension) ? 'file.'.$extension : 'file';
+        }
+    }
+
+    /**
+     * Replace the bytes that are not valid UTF-8 with `?`
+     */
+    protected static function scrubUtf8(string $value) : string
+    {
+        return mb_scrub($value, 'UTF-8');
     }
 
     /**
@@ -531,7 +564,10 @@ class File extends Model
         // $upload->extension() will sometimes get .bin
         // because laravel will auto detect the extension by examining the content mime
         // to avoid getting .bin, we extract the extension from the file name
-        $extension = last(explode('.', str($upload->getClientOriginalName()))) ?? $upload->extension();
+        // The client name is not always valid UTF-8, and the extension becomes part of the disk path,
+        // which Flysystem refuses when corrupted, so clean it before it is used for anything.
+        $clientName = static::scrubUtf8((string) $upload->getClientOriginalName());
+        $extension = last(explode('.', $clientName)) ?? $upload->extension();
         $mime = data_get(self::MIME, strtolower($extension)) ?? $upload->getMimeType();
         $size = round($upload->getSize()/1024, 5);
         $isImage = str($mime)->is('image/*');
@@ -541,7 +577,7 @@ class File extends Model
         $saveAs = str()->random(30);
 
         $file = static::create([
-            'name' => $upload->getClientOriginalName(),
+            'name' => $clientName,
             'extension' => $extension,
             'kb' => $size,
             'mime' => $mime,
