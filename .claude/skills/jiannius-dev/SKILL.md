@@ -57,8 +57,9 @@ already in context from the guidelines block.
 5. Run **`npm run build`** when you add Tailwind classes or JS (hashed assets won't render otherwise).
 6. Commit using **Conventional Commits**.
 7. Open a **`feature → dev` PR** and **link the issue**.
-8. **Check it yourself before anyone else does.** Skip this for a PR that only touches docs or
-   config, and for the release PR (the integration branch into `main`). The always-on rule
+8. **Check it yourself before anyone else does.** For a PR into `dev`, first merge the latest `dev` into the branch and push, so the review, the run gate and the local run all see what `dev` will become; if `dev` moves before you finish, merge again and re-check as under *Re-checks* below. Skip this for a PR that only touches docs or
+   config, and for the release PR (the integration branch into `main`). The docs or config skip
+   never covers a PR into `dev` that changes a file on the risky list below (`config/` is on it). The always-on rule
    `self-check.md` is the short form of this step.
    - Run **`pr-reviewer`** on the PR. Fix every finding behind a "request changes" verdict, and
      push before going on.
@@ -67,29 +68,77 @@ already in context from the guidelines block.
      whether to start a UI review (`jiannius-ui-review`, Claude Code only): say yes to look at the
      before/after screenshots on a private page and comment on them. With a coordinator running, the
      coordinator decides instead of asking you.
-   - **Wait for CI to go green** on the PR head: `gh pr checks <n> --watch`. If a check is red,
-     fix it, push, and wait again. Don't write the `Self-check` record while any check is pending
-     or red.
+   - **Check the build. GitHub Actions run only for release PRs**, so where the PR goes decides
+     how.
+   - **A PR into `dev`: no CI runs.** Run what CI would run, locally on a clean checkout of the
+     PR's final head (its own worktree and `DB_DATABASE`, on MySQL when CI uses it): the full
+     suite, `vendor/bin/pint --test`, `migrate:fresh --seed`, `php artisan playbook:check`
+     (`vendor/bin/testbench playbook:check` in a package) and `composer audit --locked`, plus `npm run build` if the repo builds assets and a `gitleaks`
+     scan if you have it. A push after the run means running it again on the new head. If a check
+     did run on the PR, it must be green too.
+   - **A risky PR into `dev` also gets one GitHub run, started by hand on its final head.** Risky
+     means it changes `composer.lock`, `package-lock.json`, a migration, `config/`, a workflow
+     under `.github/`, or the PHP or Node version. Run `gh workflow run tests.yml --ref <branch>`
+     (the repo's own test workflow, if it has another name). Get the id with
+     `gh run list --workflow tests.yml --commit <sha> --event workflow_dispatch` (`<sha>` is the full
+     40-character head SHA from `git rev-parse HEAD`; an abbreviated one matches nothing), asking
+     again until a run for that head shows, then `gh run watch <run-id> --exit-status`. It catches what the Mac
+     can't: Linux's case-sensitive file names, and the CI's PHP and MySQL versions. Record it as
+     "CI (by hand, risky PR) green at `<sha>`". A green run GitHub already made on that head counts
+     too. If GitHub refuses to start one (`workflow_dispatch` is not yet on the default branch or on
+     yours), don't call it green: record "CI by hand: not possible — <reason>" and tell whoever
+     merges.
+   - **A PR into `main`** (and any PR in a repo without `dev`): **wait for CI to go green** on the
+     PR head: `gh pr checks <n> --watch`. If a check is red, fix it, push, and wait again.
+   - Don't write the `Self-check` record while any check is pending or red.
+   - **Re-checks: after the first full pass, look only at what changed.** A push or a merge of
+     `dev` does not start steps 1 to 3 over.
+     - *After a fix commit* on a PR that already had a review and QA: run `pr-reviewer` as a delta
+       review of the new commits against the last reviewed head (give it that head's SHA); its run
+       gate for the new head comes from that. Run `qa-tester` on only the flows the fix touches,
+       plus the ones that failed; give it the last tested head and the failed flows, and say it is a
+       re-test.
+     - *After merging `dev` with no conflicts:* no re-review and no re-QA. Ask `pr-reviewer` for a
+       merge check: it confirms the merge brought no conflicts and changed none of the files the
+       PR itself changed in the run-gate groups, and re-issues the run gate for the new head. While
+       working, run only the tests the merge touched.
+     - *After merging `dev` with conflicts:* a delta review of the resolved files only.
+     - *A later change that is wording only* (labels, translations, copy, with no layout change) needs no QA,
+       only the review.
+     - **What does not get lighter:** one full suite plus `pint --test`, `migrate:fresh --seed`,
+       `playbook:check` and `composer audit --locked` on the PR's final head, the last push before
+       it is called ready, not on every push (a push after that run means running it again); the
+       by-hand GitHub run for a risky PR; QA the first time a PR touches the UI; and the person's
+       own yes on a `hold` gate. The full suite on the final head is what catches a clean merge of
+       `dev` that still breaks behaviour.
+     - **The person's yes on a `hold` gate carries over to a later head** when every held file is
+       byte-for-byte unchanged (the same git tree entry, mode and blob) since the head they
+       approved; a changed held file, or a newly held file, asks again. Give `pr-reviewer` the head
+       the person approved and the held files. Its report says whether the yes carries over and at
+       which head it was given; you then tell `qa-tester`
+       `"the person approved running <files> at <sha>, carried over from <approved sha>"`, with
+       `<sha>` the PR's current head.
    - **If the repo is out of GitHub Actions credit**, CI can't go green. The tell: every job
      failed in about two seconds with no steps run and no log, and the run's annotation names the
      billing state; `gh run view <run-id>` shows both. A fast failure without that annotation is a
      real red build. A repo without a paid plan runs on the free monthly credit, so this lasts
-     until the reset. Run what CI would have run, locally on a clean checkout of the PR head (its
-     own worktree and `DB_DATABASE`, on MySQL when CI uses it): the full suite,
-     `vendor/bin/pint --test`, `migrate:fresh --seed`, `php artisan playbook:check` and
-     `composer audit --locked`, plus `npm run build` if the repo builds assets and a `gitleaks`
-     scan if you have it. A green local run stands in for CI, so don't wait for the monthly credit
-     to reset. A push after the local run means running it again on the new head. If the credit
-     is back before it merges, re-run CI on the current head (step 9).
+     until the reset. Run what CI would have run, locally on a clean checkout of the PR head, the
+     same steps as for a PR into `dev` above. A green local run stands in for CI, so don't
+     wait for the monthly credit to reset. A push after the local run means running it again on the
+     new head. If the credit is back before a PR into `main` merges, re-run CI on the current head
+     (step 9).
    - **Recommended:** then click through the change in your own browser. The agents miss what
      only a person notices: whether it looks right, reads clearly and feels quick, on real data
      and at phone width.
    - **Record the results last, in the PR description** (not a comment), under a `## Self-check`
      heading: the `pr-reviewer` verdict and its requirement check, the `qa-tester` result (or
-     "n/a — no UI"), "CI green" (or "CI out of credit — full suite green locally at `<sha>`, N
-     tests"), and whether you checked it by hand. The record is the signal that
-     the PR is ready. Your reviewer reads it instead of re-running the agents, so a PR without it
-     gets checked again from scratch.
+     "n/a — no UI"), the build result, and whether you checked it by hand. Also say which head had the full review and QA and which re-checks were delta. The build result is
+     "CI green"; or "CI: none for PRs into dev — full suite green locally at `<sha>`, N tests",
+     plus "CI (by hand, risky PR) green at `<sha>`" for a risky one; or
+     "CI out of credit — full suite green locally at `<sha>`, N tests". A by-hand run GitHub
+     refused is recorded as "CI by hand: not possible — <reason>". The record is the signal
+     that the PR is ready. Your reviewer reads it instead of re-running the agents, so a PR without
+     it gets checked again from scratch.
 9. **Ask the lead to review it, and don't merge it yourself.** The lead judges whether the change
    is what the user asked for, which the self-check can't.
    - **Where a coordinator session is running** (`coordinator.md`), it merges the PR into `dev`
@@ -106,7 +155,8 @@ already in context from the guidelines block.
      reviewer: `gh pr edit <n> --add-reviewer <login>,<login>`.
      Don't request the team itself: on our private repos GitHub dropped a team request without an
      error.
-   - If the Self-check record says "CI out of credit" and the credit is back by merge time,
+   - If the Self-check record of a PR into `main` says "CI out of credit" and the credit is back
+     by merge time,
      re-run CI on the current head and wait for green before it merges.
    - Confirm the request stuck with `gh pr view <n> --json reviewRequests`. If it's empty, or
      the team has no one to request, ask the developer who should review. Never guess a
@@ -114,13 +164,14 @@ already in context from the guidelines block.
 
 If you changed anything that affects how the guidelines are delivered — a new package, a Boost
 config change, an edit to `jiannius/playbook` itself — run `php artisan playbook:check` before
-pushing. CI runs it and fails the build when the agent files are stale; the fix is
+pushing. CI runs it too, from the release PR on, and fails the build when the agent files are stale; the fix is
 `php artisan boost:update` and commit the result.
 
 ## Working alongside another branch
 
-Mechanical checks are CI's job — a fresh-database `migrate:fresh --seed` and the base-branch guard
-both run there, so you do not need to remember them. What CI cannot decide for you:
+Mechanical checks are already written down — a fresh-database `migrate:fresh --seed` is in the
+self-check's local run and in CI, and CI's base-branch guard turns a PR wrongly aimed at `main` red.
+What neither can decide for you:
 
 - **Run two branches in parallel** when the features touch different domains. **Stagger** them when
   they share hot files or, especially, the same tables — `migrate:fresh` replays in filename
@@ -155,7 +206,7 @@ When asked to review, check the diff against Jiannius conventions and report fin
 - Conventional Commit messages; branch targets `dev`, not `main`.
 - Follows the repo's own constitution (structure, naming, test rules).
 - Uses **Atom components** rather than bespoke UI where applicable.
-- **Pint-clean**; tests present; CI green on the PR head (read it, don't run the suite); `npm run build` covered if Tailwind/JS changed.
+- **Pint-clean**; tests present; the build green on the PR head (read it, don't run the suite): CI for a PR into `main`, the self-check's local run for a PR into `dev`, plus the by-hand GitHub run if it is risky (step 8); `npm run build` covered if Tailwind/JS changed.
 - In an app, a PR that adds a model, a status or a screen extends the `DemoSeeder` (*The DemoSeeder*, above).
 - A new field, status, type, enum case or column that copies an existing sibling is handled everywhere the sibling is: casts, validation, audits, exports, filters, resources and tests.
 - Agent files current — `playbook:check` passes.
