@@ -49,7 +49,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Tinker
 
-- Execute PHP in app context for debugging and testing code. Do not create models without user approval, prefer tests with factories instead. Prefer existing Artisan commands over custom tinker code.
+- Execute PHP in app context for debugging and testing code. Do not create models without user approval, prefer tests instead. Prefer existing Artisan commands over custom tinker code.
 - Always use single quotes to prevent shell expansion: `php vendor/bin/testbench tinker --execute 'Your::code();'`
   - Double quotes for PHP strings inside: `php vendor/bin/testbench tinker --execute 'User::where("active", true)->count();'`
 
@@ -80,7 +80,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ### Model Creation
 
-- When creating new models, create useful factories and seeders for them too. Ask the user if they need any other things, using `php vendor/bin/testbench make:model --help` to check the available options.
+- When creating new models, ask the user if they need any other things, using `php vendor/bin/testbench make:model --help` to check the available options.
 
 ## APIs & Eloquent Resources
 
@@ -94,6 +94,22 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 - Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
 - When creating tests, make use of `php vendor/bin/testbench make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
+
+=== laravel/v13 rules ===
+
+# Laravel 13
+
+- This project uses the streamlined Laravel 11+ structure: register middleware, exceptions, and routing in `bootstrap/app.php` and service providers in `bootstrap/providers.php`. There is no `app/Http/Kernel.php` or `app/Console/Kernel.php`, and commands in `app/Console/Commands/` auto-register.
+
+## Database
+
+- When modifying a column, the migration must include all of the attributes that were previously defined on the column. Otherwise, they will be dropped and lost.
+
+- Laravel allows limiting eagerly loaded records natively, without external packages: `$query->latest()->limit(10);`.
+
+### Models
+
+- Casts can and likely should be set in a `casts()` method on a model rather than the `$casts` property. Follow existing conventions from other models.
 
 === phpunit/core rules ===
 
@@ -241,10 +257,10 @@ genuinely cannot be tested, say so plainly rather than leaving it quietly unveri
 - A bug fix starts with a test that fails for the reason the bug exists. Otherwise you cannot know
   the fix worked, only that the symptom stopped.
 
-CI runs the suite on any pull request that touches code, and a repo can narrow that — `paths-ignore`
-skips documentation-only runs, and several checks are opt-outable. So do not treat the pipeline as a
-guarantee that anything ran. What CI can never do, however it is configured, is **run a test that
-does not exist**. Whether a change arrives with one is the part no check can decide for you, which
+CI runs the suite on a release pull request (into `main`) and when started by hand, not on a pull
+request into `dev`, and a repo can narrow it further — `paths-ignore` skips documentation-only runs,
+and several checks are opt-outable. So do not treat the pipeline as a guarantee that anything ran.
+What CI can never do, however it is configured, is **run a test that does not exist**. Whether a change arrives with one is the part no check can decide for you, which
 is why it is written here rather than left to the pipeline.
 
 ### Check GitHub before you start
@@ -316,6 +332,12 @@ monthly allowance; public repos are unmetered. When you touch a workflow, three 
   one only when the axis genuinely catches something.
 - **A superseded run keeps billing until cancelled.** Every workflow needs a `concurrency` group
   with `cancel-in-progress: true`.
+
+**Actions run only for release PRs.** An app's `tests.yml` runs on `pull_request: branches: [main]`,
+on `push: branches: [main]` only where a deploy workflow waits on `tests` through `workflow_run`, and
+on `workflow_dispatch` so anyone can run it by hand on a branch
+(`gh workflow run tests.yml --ref <branch>`). No triggers on `dev`, and no `schedule`. A pull request
+into `dev` is checked by a local run instead, and a risky one also gets one run by hand.
 
 Also cheap and worth doing: `paths-ignore` for documentation-only paths, and caching composer
 and npm. Never add `paths-ignore` for a path the test suite actually asserts on.
